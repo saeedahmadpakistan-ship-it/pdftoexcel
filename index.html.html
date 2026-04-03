@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF to Excel Converter</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --card: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #00e5a0;
+    --accent2: #7c4dff;
+    --text: #f0f0f8;
+    --muted: #6b6b8a;
+    --danger: #ff4d6d;
+    --warn: #ffb347;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* grid bg */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,160,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,160,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none; z-index: 0;
+  }
+
+  .glow {
+    position: fixed; width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(124,77,255,0.12) 0%, transparent 70%);
+    top: -200px; right: -100px; pointer-events: none; z-index: 0;
+  }
+  .glow2 {
+    position: fixed; width: 400px; height: 400px;
+    background: radial-gradient(circle, rgba(0,229,160,0.08) 0%, transparent 70%);
+    bottom: -100px; left: -100px; pointer-events: none; z-index: 0;
+  }
+
+  .container {
+    position: relative; z-index: 1;
+    max-width: 860px; margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  header { text-align: center; margin-bottom: 48px; }
+  .logo-row {
+    display: flex; align-items: center; justify-content: center;
+    gap: 12px; margin-bottom: 16px;
+  }
+  .logo-icon {
+    width: 48px; height: 48px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+  }
+  h1 {
+    font-size: clamp(28px, 5vw, 42px);
+    font-weight: 800; letter-spacing: -1px;
+    background: linear-gradient(135deg, var(--text) 40%, var(--accent));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .tagline {
+    font-size: 15px; color: var(--muted); margin-top: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+  .badge {
+    display: inline-block; margin-top: 12px;
+    font-size: 11px; font-family: 'Space Mono', monospace;
+    padding: 4px 12px; border-radius: 20px;
+    background: rgba(0,229,160,0.1); color: var(--accent);
+    border: 1px solid rgba(0,229,160,0.25);
+    letter-spacing: 1px;
+  }
+
+  /* Upload zone */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 20px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-zone::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(0,229,160,0.04), rgba(124,77,255,0.04));
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+  .upload-zone:hover::before, .upload-zone.drag-over::before { opacity: 1; }
+  .upload-zone.drag-over { border-color: var(--accent); background: rgba(0,229,160,0.05); }
+
+  .upload-icon {
+    width: 64px; height: 64px; margin: 0 auto 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(0,229,160,0.15), rgba(124,77,255,0.15));
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px;
+  }
+  .upload-title { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .upload-sub { font-size: 13px; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .upload-btn {
+    display: inline-block; margin-top: 20px;
+    padding: 10px 24px; border-radius: 10px;
+    background: var(--accent); color: #000;
+    font-weight: 700; font-size: 13px;
+    font-family: 'Space Mono', monospace;
+    cursor: pointer; transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+  .upload-btn:hover { transform: scale(1.04); }
+  input[type=file] { display: none; }
+
+  /* File info */
+  .file-info {
+    display: none;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 24px;
+    margin-top: 16px;
+    align-items: center; gap: 16px;
+  }
+  .file-info.show { display: flex; }
+  .file-icon {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: rgba(255,77,109,0.15);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; flex-shrink: 0;
+  }
+  .file-meta { flex: 1; }
+  .file-name { font-size: 14px; font-weight: 600; word-break: break-all; }
+  .file-size { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; margin-top: 2px; }
+  .remove-btn {
+    background: rgba(255,77,109,0.15); border: none;
+    color: var(--danger); width: 32px; height: 32px;
+    border-radius: 8px; cursor: pointer; font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s; flex-shrink: 0;
+  }
+  .remove-btn:hover { background: rgba(255,77,109,0.3); }
+
+  /* Options */
+  .options-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 12px; margin-top: 20px;
+  }
+  .opt-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px;
+    cursor: pointer; transition: all 0.2s;
+    position: relative;
+  }
+  .opt-card:hover { border-color: var(--accent2); }
+  .opt-card.selected { border-color: var(--accent); background: rgba(0,229,160,0.06); }
+  .opt-card .opt-check {
+    position: absolute; top: 12px; right: 12px;
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px; transition: all 0.2s;
+  }
+  .opt-card.selected .opt-check { background: var(--accent); border-color: var(--accent); color: #000; }
+  .opt-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .opt-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  /* Convert button */
+  .convert-btn {
+    width: 100%; margin-top: 24px;
+    padding: 16px;
+    background: linear-gradient(135deg, var(--accent2), var(--accent));
+    border: none; border-radius: 14px;
+    color: #000; font-size: 16px; font-weight: 800;
+    font-family: 'Syne', sans-serif;
+    cursor: pointer; transition: all 0.3s;
+    letter-spacing: 0.5px;
+    position: relative; overflow: hidden;
+  }
+  .convert-btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
+  .convert-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .convert-btn .btn-shine {
+    position: absolute; top: 0; left: -100%;
+    width: 60%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transform: skewX(-20deg);
+    animation: shine 2.5s infinite;
+  }
+  @keyframes shine { 0%{left:-100%} 100%{left:200%} }
+
+  /* Progress */
+  .progress-wrap { display: none; margin-top: 20px; }
+  .progress-wrap.show { display: block; }
+  .progress-label {
+    display: flex; justify-content: space-between;
+    font-size: 12px; font-family: 'Space Mono', monospace;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .progress-bar {
+    height: 6px; background: var(--border);
+    border-radius: 3px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 3px; transition: width 0.4s;
+  }
+  .progress-steps {
+    display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap;
+  }
+  .p-step {
+    font-size: 11px; font-family: 'Space Mono', monospace;
+    padding: 4px 10px; border-radius: 20px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); transition: all 0.3s;
+  }
+  .p-step.active { background: rgba(0,229,160,0.1); border-color: var(--accent); color: var(--accent); }
+  .p-step.done { background: rgba(0,229,160,0.2); border-color: var(--accent); color: var(--accent); }
+
+  /* Preview */
+  .preview-wrap {
+    display: none; margin-top: 24px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden;
+  }
+  .preview-wrap.show { display: block; }
+  .preview-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .preview-title { font-size: 14px; font-weight: 600; }
+  .preview-meta { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; }
+  .table-scroll { overflow-x: auto; max-height: 280px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    background: var(--surface); padding: 10px 14px;
+    text-align: left; font-weight: 600; font-size: 11px;
+    font-family: 'Space Mono', monospace; color: var(--accent);
+    text-transform: uppercase; letter-spacing: 1px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0;
+  }
+  td { padding: 9px 14px; border-bottom: 1px solid rgba(42,42,58,0.5); color: var(--text); }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+
+  /* Download */
+  .download-wrap {
+    display: none; margin-top: 16px;
+    background: rgba(0,229,160,0.06);
+    border: 1px solid rgba(0,229,160,0.25);
+    border-radius: 14px; padding: 20px 24px;
+    display: none; align-items: center; gap: 16px;
+  }
+  .download-wrap.show { display: flex; }
+  .dl-icon {
+    width: 48px; height: 48px; border-radius: 12px;
+    background: rgba(0,229,160,0.15);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; flex-shrink: 0;
+  }
+  .dl-info { flex: 1; }
+  .dl-title { font-size: 14px; font-weight: 600; color: var(--accent); }
+  .dl-sub { font-size: 12px; color: var(--muted); font-family: 'Space Mono', monospace; margin-top: 2px; }
+  .dl-btn {
+    padding: 10px 20px; border-radius: 10px;
+    background: var(--accent); color: #000;
+    font-weight: 700; font-size: 13px;
+    font-family: 'Space Mono', monospace;
+    border: none; cursor: pointer; transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .dl-btn:hover { transform: scale(1.04); }
+
+  /* Error */
+  .error-box {
+    display: none; margin-top: 16px;
+    background: rgba(255,77,109,0.08);
+    border: 1px solid rgba(255,77,109,0.3);
+    border-radius: 12px; padding: 14px 18px;
+    font-size: 13px; color: var(--danger);
+    font-family: 'Space Mono', monospace;
+  }
+  .error-box.show { display: block; }
+
+  /* Info cards */
+  .info-grid {
+    display: grid; grid-template-columns: repeat(3,1fr);
+    gap: 12px; margin-top: 48px;
+  }
+  .info-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px;
+    text-align: center;
+  }
+  .info-num { font-size: 28px; font-weight: 800; color: var(--accent); }
+  .info-label { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: 'Space Mono', monospace; }
+
+  @media(max-width:600px) {
+    .options-grid { grid-template-columns: 1fr; }
+    .info-grid { grid-template-columns: 1fr; }
+    .download-wrap { flex-direction: column; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+<div class="glow2"></div>
+
+<div class="container">
+  <header>
+    <div class="logo-row">
+      <div class="logo-icon">⚡</div>
+      <h1>PDF → Excel</h1>
+    </div>
+    <p class="tagline">// instant_converter.tool</p>
+    <span class="badge">100% BROWSER — NO UPLOAD — FREE</span>
+  </header>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+    <div class="upload-icon">📄</div>
+    <div class="upload-title">PDF file yahan drop karo</div>
+    <div class="upload-sub">ya click karke select karo</div>
+    <div class="upload-btn">FILE CHUNNO</div>
+    <input type="file" id="file-input" accept=".pdf">
+  </div>
+
+  <!-- File info -->
+  <div class="file-info" id="file-info">
+    <div class="file-icon">📄</div>
+    <div class="file-meta">
+      <div class="file-name" id="file-name">—</div>
+      <div class="file-size" id="file-size">—</div>
+    </div>
+    <button class="remove-btn" onclick="removeFile()">✕</button>
+  </div>
+
+  <!-- Options -->
+  <div class="options-grid" id="options-grid" style="display:none">
+    <div class="opt-card selected" id="opt-all" onclick="selectOpt('all')">
+      <div class="opt-check">✓</div>
+      <div class="opt-title">Poora Text + Tables</div>
+      <div class="opt-desc">PDF ka sab content extract karo — text aur tables dono</div>
+    </div>
+    <div class="opt-card" id="opt-tables" onclick="selectOpt('tables')">
+      <div class="opt-check"></div>
+      <div class="opt-title">Sirf Tables</div>
+      <div class="opt-desc">Sirf structured table data nikalo — baaki ignore karo</div>
+    </div>
+  </div>
+
+  <!-- Convert button -->
+  <button class="convert-btn" id="convert-btn" style="display:none" onclick="convertPDF()">
+    <div class="btn-shine"></div>
+    ⚡ CONVERT TO EXCEL
+  </button>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-label">
+      <span id="progress-text">Processing...</span>
+      <span id="progress-pct">0%</span>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    <div class="progress-steps">
+      <div class="p-step" id="ps1">PDF load</div>
+      <div class="p-step" id="ps2">Text extract</div>
+      <div class="p-step" id="ps3">Data parse</div>
+      <div class="p-step" id="ps4">Excel banana</div>
+      <div class="p-step" id="ps5">Ready!</div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div class="error-box" id="error-box"></div>
+
+  <!-- Preview -->
+  <div class="preview-wrap" id="preview-wrap">
+    <div class="preview-header">
+      <div class="preview-title">Data Preview</div>
+      <div class="preview-meta" id="preview-meta">—</div>
+    </div>
+    <div class="table-scroll">
+      <table id="preview-table"></table>
+    </div>
+  </div>
+
+  <!-- Download -->
+  <div class="download-wrap" id="download-wrap">
+    <div class="dl-icon">✅</div>
+    <div class="dl-info">
+      <div class="dl-title">Excel file ready hai!</div>
+      <div class="dl-sub" id="dl-sub">—</div>
+    </div>
+    <button class="dl-btn" id="dl-btn">DOWNLOAD ↓</button>
+  </div>
+
+  <!-- Info -->
+  <div class="info-grid">
+    <div class="info-card">
+      <div class="info-num">100%</div>
+      <div class="info-label">Browser mein — koi server nahi</div>
+    </div>
+    <div class="info-card">
+      <div class="info-num">FREE</div>
+      <div class="info-label">Koi charge nahi</div>
+    </div>
+    <div class="info-card">
+      <div class="info-num">SAFE</div>
+      <div class="info-label">File kahin upload nahi hoti</div>
+    </div>
+  </div>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+let selectedFile = null;
+let selectedOpt = 'all';
+let excelBlob = null;
+
+const dropZone = document.getElementById('drop-zone');
+const fileInput = document.getElementById('file-input');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type === 'application/pdf') handleFile(f);
+  else showError('Sirf PDF file accept hoti hai.');
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(f) {
+  selectedFile = f;
+  document.getElementById('file-name').textContent = f.name;
+  document.getElementById('file-size').textContent = (f.size / 1024).toFixed(1) + ' KB';
+  document.getElementById('file-info').classList.add('show');
+  document.getElementById('options-grid').style.display = 'grid';
+  document.getElementById('convert-btn').style.display = 'block';
+  hideError(); resetResults();
+}
+
+function removeFile() {
+  selectedFile = null; fileInput.value = '';
+  document.getElementById('file-info').classList.remove('show');
+  document.getElementById('options-grid').style.display = 'none';
+  document.getElementById('convert-btn').style.display = 'none';
+  resetResults(); hideError();
+}
+
+function selectOpt(opt) {
+  selectedOpt = opt;
+  document.getElementById('opt-all').classList.toggle('selected', opt==='all');
+  document.getElementById('opt-tables').classList.toggle('selected', opt==='tables');
+  document.getElementById('opt-all').querySelector('.opt-check').textContent = opt==='all'?'✓':'';
+  document.getElementById('opt-tables').querySelector('.opt-check').textContent = opt==='tables'?'✓':'';
+}
+
+function setProgress(pct, text, step) {
+  document.getElementById('progress-fill').style.width = pct + '%';
+  document.getElementById('progress-pct').textContent = pct + '%';
+  document.getElementById('progress-text').textContent = text;
+  ['ps1','ps2','ps3','ps4','ps5'].forEach((id,i) => {
+    const el = document.getElementById(id);
+    if (i+1 < step) el.className = 'p-step done';
+    else if (i+1 === step) el.className = 'p-step active';
+    else el.className = 'p-step';
+  });
+}
+
+async function convertPDF() {
+  if (!selectedFile) return;
+  const btn = document.getElementById('convert-btn');
+  btn.disabled = true;
+  document.getElementById('progress-wrap').classList.add('show');
+  hideError(); resetResults();
+
+  try {
+    setProgress(10, 'PDF load ho raha hai...', 1);
+    const arrayBuffer = await selectedFile.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const totalPages = pdf.numPages;
+
+    setProgress(30, 'Text extract ho raha hai...', 2);
+    let allRows = [];
+    for (let p = 1; p <= totalPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const items = content.items;
+
+      // Group by Y position (rows)
+      const rowMap = {};
+      items.forEach(item => {
+        const y = Math.round(item.transform[5]);
+        if (!rowMap[y]) rowMap[y] = [];
+        rowMap[y].push({ x: item.transform[4], text: item.str.trim() });
+      });
+
+      const sortedYs = Object.keys(rowMap).map(Number).sort((a,b) => b-a);
+      sortedYs.forEach(y => {
+        const row = rowMap[y].sort((a,b) => a.x-b.x).map(i=>i.text).filter(t=>t);
+        if (row.length > 0) {
+          if (selectedOpt === 'tables' && row.length < 2) return;
+          allRows.push(row);
+        }
+      });
+
+      if (totalPages > 1) {
+        allRows.push(['--- Page ' + p + ' End ---']);
+      }
+    }
+
+    setProgress(60, 'Data parse ho raha hai...', 3);
+    await sleep(300);
+
+    setProgress(80, 'Excel file ban rahi hai...', 4);
+    await sleep(300);
+
+    if (allRows.length === 0) { showError('PDF mein koi readable text nahi mila. Shayad yeh scanned/image PDF hai.'); btn.disabled=false; return; }
+
+    const maxCols = Math.max(...allRows.map(r=>r.length));
+    const paddedRows = allRows.map(r => { while(r.length < maxCols) r.push(''); return r; });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(paddedRows);
+
+    // Column width auto
+    const colWidths = [];
+    paddedRows.forEach(row => row.forEach((cell,i) => {
+      const len = String(cell).length;
+      if (!colWidths[i] || colWidths[i] < len) colWidths[i] = len;
+    }));
+    ws['!cols'] = colWidths.map(w => ({ wch: Math.min(w+2, 40) }));
+
+    XLSX.utils.book_append_sheet(wb, ws, 'PDF Data');
+    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    excelBlob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+    setProgress(100, 'Tayyar!', 5);
+
+    showPreview(paddedRows.slice(0, 20));
+    const fileName = selectedFile.name.replace('.pdf','.xlsx');
+    document.getElementById('dl-sub').textContent = fileName + ' · ' + allRows.length + ' rows · ' + maxCols + ' columns';
+    document.getElementById('dl-btn').onclick = () => {
+      const url = URL.createObjectURL(excelBlob);
+      const a = document.createElement('a'); a.href = url; a.download = fileName; a.click();
+      URL.revokeObjectURL(url);
+    };
+    document.getElementById('download-wrap').classList.add('show');
+
+  } catch(e) {
+    showError('Error: ' + e.message);
+  }
+  btn.disabled = false;
+}
+
+function showPreview(rows) {
+  if (!rows || rows.length === 0) return;
+  const wrap = document.getElementById('preview-wrap');
+  const tbl = document.getElementById('preview-table');
+  wrap.classList.add('show');
+
+  const header = rows[0];
+  const body = rows.slice(1);
+  document.getElementById('preview-meta').textContent = rows.length + ' rows shown';
+
+  let html = '<thead><tr>' + header.map(h=>`<th>${h||'—'}</th>`).join('') + '</tr></thead><tbody>';
+  body.forEach(row => { html += '<tr>' + row.map(c=>`<td>${c||''}</td>`).join('') + '</tr>'; });
+  html += '</tbody>';
+  tbl.innerHTML = html;
+}
+
+function resetResults() {
+  document.getElementById('preview-wrap').classList.remove('show');
+  document.getElementById('download-wrap').classList.remove('show');
+  document.getElementById('progress-wrap').classList.remove('show');
+  document.getElementById('progress-fill').style.width = '0%';
+  excelBlob = null;
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-box');
+  el.textContent = '⚠ ' + msg; el.classList.add('show');
+}
+function hideError() { document.getElementById('error-box').classList.remove('show'); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
